@@ -1,18 +1,20 @@
 ﻿import json
 import logging
+import math
 import os
 import re
 import time
+from collections import Counter
 from typing import Any
 
 from dotenv import load_dotenv
 from json_repair import repair_json
+from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
-from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
@@ -93,17 +95,12 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
     """Configure a JSON producing Groq chat model with bounded retries."""
     model_kwargs = {"response_format": {"type": "json_object"}}
 
-    # GPT-OSS can spend a large portion of its output budget on reasoning.
-    # Ask for low effort and hidden reasoning so the budget is used for the paper.
     if model_name.startswith("openai/gpt-oss"):
         model_kwargs["reasoning_effort"] = "low"
         model_kwargs["reasoning_format"] = "hidden"
 
     return ChatGroq(
-
         model=model_name,
-        
-
         groq_api_key=api_key,
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
@@ -158,7 +155,6 @@ def _validate_question(question: Any, mark: int) -> dict:
 
 
 def _batch_size(mark: int) -> int:
-    # Longer answers need smaller batches to avoid reaching the output limit.
     return 3 if mark >= 5 else 6
 
 
@@ -236,7 +232,6 @@ def _generate_resilient_batch(
     extra_context: str,
     prior_questions: list[dict],
 ) -> list[dict]:
-    """If a response is repeatedly truncated, retry as smaller batches."""
     try:
         return _generate_batch(
             llm, prompt, mark=mark, batch_count=batch_count, counts=counts,
@@ -267,6 +262,61 @@ def _generate_resilient_batch(
         return first_half + second_half
 
 
+def _tokenize(text: str) -> list[str]:
+    return re.findall(r"[a-zA-Z0-9]{2,}", (text or "").lower())
+
+
+def _tfidf_retrieve(chunks: list[Document], query: str, k: int) -> list[Document]:
+    """Pure-Python TF-IDF fallback retriever for Vercel serverless environments."""
+    if not chunks:
+        return []
+
+    query_tokens = _tokenize(query)
+    if not query_tokens:
+        return chunks[:k]
+
+    chunk_tokens_list = [_tokenize(doc.page_content) for doc in chunks]
+    n_docs = len(chunks)
+
+    df = Counter()
+    for tokens in chunk_tokens_list:
+        for term in set(tokens):
+            df[term] += 1
+
+    def idf(term: str) -> float:
+        return math.log((1 + n_docs) / (1 + df.get(term, 0))) + 1.0
+
+    query_counts = Counter(query_tokens)
+    query_vec = {
+        term: (1 + math.log(cnt)) * idf(term)
+        for term, cnt in query_counts.items()
+    }
+    query_norm = math.sqrt(sum(v * v for v in query_vec.values())) or 1.0
+
+    scored = []
+    for idx, (doc, tokens) in enumerate(zip(chunks, chunk_tokens_list)):
+        if not tokens:
+            continue
+        doc_counts = Counter(tokens)
+        dot = 0.0
+        for term, q_val in query_vec.items():
+            cnt = doc_counts.get(term)
+            if cnt:
+                d_val = (1 + math.log(cnt)) * idf(term)
+                dot += q_val * d_val
+        doc_norm = math.sqrt(
+            sum(
+                ((1 + math.log(cnt)) * idf(term)) ** 2
+                for term, cnt in doc_counts.items()
+            )
+        ) or 1.0
+        score = dot / (query_norm * doc_norm)
+        scored.append((score, idx, doc))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [doc for _, _, doc in scored[:k]] or chunks[:k]
+
+
 def generate_question_paper(pdf_texts, counts, extra_context=""):
     """Create and validate all requested questions in small recoverable batches."""
     clean_counts = _clean_counts(counts)
@@ -293,32 +343,42 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
     if not chunks:
         raise ValueError("Could not create document chunks from the PDFs.")
 
+    query = (
+        "Find important syllabus concepts, definitions, processes, comparisons, "
+        "examples, and facts suitable for examination questions. "
+        + (extra_context or "")
+    )
+
+    retrieved_docs = []
     try:
+        cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
+        cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
+        os.makedirs(cache_dir, exist_ok=True)
+
         embeddings = FastEmbedEmbeddings(
             model_name=os.getenv(
                 "EMBEDDING_MODEL",
                 "BAAI/bge-small-en-v1.5",
             ),
-            cache_dir="/tmp/fastembed_cache",
+            cache_dir=cache_dir,
+            threads=1,
         )
         vector_store = FAISS.from_documents(chunks, embeddings)
-        query = (
-            "Find important syllabus concepts, definitions, processes, comparisons, "
-            "examples, and facts suitable for examination questions. "
-            + (extra_context or "")
+        retrieved_docs = vector_store.similarity_search(
+            query, k=min(16, len(chunks))
         )
-        retrieved_docs = vector_store.similarity_search(query, k=min(16, len(chunks)))
     except Exception as exc:
-        logger.exception("Could not prepare PDF retrieval context")
-        raise RuntimeError(
-            "Could not read and prepare the PDF material for question generation. "
-            "Check that the PDF contains selectable text and try again."
-        ) from exc
+        logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
+        retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
+
+    if not retrieved_docs:
+        retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
 
     context = "\n\n".join(
         f"[Source: {doc.metadata.get('source', 'PDF')}]\n{doc.page_content}"
         for doc in retrieved_docs
     ).strip()
+
     if not context:
         raise ValueError("No relevant reference material was retrieved from the PDFs.")
     context = context[:22000]
@@ -395,4 +455,3 @@ Return JSON only, with the required sections/questions structure.
         )
 
     return {"sections": all_sections}
-
