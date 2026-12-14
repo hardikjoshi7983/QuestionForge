@@ -1,2 +1,45 @@
+# Create/update .vercelignore
+@"
 pyproject.toml
 uv.lock
+.venv/
+venv/
+__pycache__/
+*.pyc
+.git/
+tests/
+docs/
+notebooks/
+data/
+models/
+*.ipynb
+*.pt
+*.pth
+*.bin
+*.onnx
+*.h5
+requirements.backup.txt
+"@ | Out-File -FilePath .vercelignore -Encoding utf8
+
+# Create/update requirements.txt (CPU-only torch, compatible with Python 3.12)
+@"
+fastapi==0.115.8
+uvicorn[standard]==0.34.0
+jinja2==3.1.5
+python-multipart==0.0.20
+SQLAlchemy==2.0.38
+PyMySQL==1.1.1
+python-dotenv==1.0.1
+PyMuPDF==1.25.3
+langchain==0.3.19
+langchain-community==0.3.18
+langchain-core==0.3.40
+langchain-text-splitters==0.3.6
+langchain-groq==0.2.4
+langchain-huggingface==0.1.2
+torch==2.3.1+cpu
+sentence-transformers==3.4.1
+faiss-cpu==1.10.0
+cryptography
+json-repair
+"@ | Out-File -FilePath requirements.txt -Encoding utf8
