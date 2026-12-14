@@ -238,3 +238,6 @@ def download_paper(paper_id: int, kind: str):
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+{
+  "buildCommand": "pip install -r requirements.txt"
+}
