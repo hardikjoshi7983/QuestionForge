@@ -1,8 +1,7 @@
-﻿{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
+{
+  "": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/index.py": {
-      "runtime": "@vercel/python",
       "maxDuration": 30
     }
   },
@@ -11,6 +10,5 @@
       "source": "/(.*)",
       "destination": "/api/index"
     }
-  ],
-  "installCommand": "pip install --no-cache-dir -r api/requirements.txt"
+  ]
 }
