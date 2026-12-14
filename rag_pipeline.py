@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 MARKS_LIST = (1, 2, 3, 4, 5, 10)
 MAX_BATCH_ATTEMPTS = 3
-OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "8192"))
+OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "4096"))
 
 
 def _response_to_text(content: Any) -> str:
@@ -95,7 +95,7 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
     """Configure a JSON producing Groq chat model with bounded retries."""
     model_kwargs = {"response_format": {"type": "json_object"}}
 
-    if model_name.startswith("openai/gpt-oss"):
+    if model_name.startswith("llama-3.3-70b-versatile"):
         model_kwargs["reasoning_effort"] = "low"
         model_kwargs["reasoning_format"] = "hidden"
 
@@ -104,8 +104,8 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
         groq_api_key=api_key,
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
-        timeout=120,
-        max_retries=2,
+        timeout=45,
+        max_retries=1,
         model_kwargs=model_kwargs,
     )
 
@@ -350,28 +350,31 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
     )
 
     retrieved_docs = []
-    try:
-        cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
-        cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
-        os.makedirs(cache_dir, exist_ok=True)
+    use_fastembed = os.getenv("USE_FASTEMBED", "0").strip().lower() in {"1", "true", "yes"}
 
-        embeddings = FastEmbedEmbeddings(
-            model_name=os.getenv(
-                "EMBEDDING_MODEL",
-                "BAAI/bge-small-en-v1.5",
-            ),
-            cache_dir=cache_dir,
-            threads=1,
-        )
-        vector_store = FAISS.from_documents(chunks, embeddings)
-        retrieved_docs = vector_store.similarity_search(
-            query, k=min(16, len(chunks))
-        )
-    except Exception as exc:
-        logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
-        retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
+    if use_fastembed:
+        try:
+            cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
+            cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
+            os.makedirs(cache_dir, exist_ok=True)
+
+            embeddings = FastEmbedEmbeddings(
+                model_name=os.getenv(
+                    "EMBEDDING_MODEL",
+                    "BAAI/bge-small-en-v1.5",
+                ),
+                cache_dir=cache_dir,
+                threads=1,
+            )
+            vector_store = FAISS.from_documents(chunks, embeddings)
+            retrieved_docs = vector_store.similarity_search(
+                query, k=min(16, len(chunks))
+            )
+        except Exception as exc:
+            logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
 
     if not retrieved_docs:
+        # Instant pure-Python TF-IDF retrieval (no model download, no native libs)
         retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
 
     context = "\n\n".join(
