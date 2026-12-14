@@ -1,19 +1,29 @@
 from datetime import datetime
-from sqlalchemy import DateTime, Integer, String, Text
+import os
+from sqlalchemy import DateTime, Integer, String, Text, create_engine
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-import os
-from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-# Read the connection string from Vercel's environment variables
-DATABASE_URL = os.getenv("mysql+pymysql://root:123456@localhost:3306/question_paper_generator")
+# Correct usage: first argument is the env variable NAME, second is local fallback
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "mysql+pymysql://root:123456@localhost:3306/question_paper_generator"
+)
 
-# Use NullPool to prevent connection leaks in serverless environments
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL environment variable is not set")
+
+# Ensure mysql:// becomes mysql+pymysql:// for SQLAlchemy + PyMySQL
+if DATABASE_URL.startswith("mysql://"):
+    DATABASE_URL = DATABASE_URL.replace("mysql://", "mysql+pymysql://", 1)
+
 engine = create_engine(DATABASE_URL, poolclass=NullPool)
+
 
 class Base(DeclarativeBase):
     pass
+
 
 class Paper(Base):
     __tablename__ = "papers"
