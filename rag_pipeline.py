@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 MARKS_LIST = (1, 2, 3, 4, 5, 10)
 MAX_BATCH_ATTEMPTS = 3
-OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "4096"))
+OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "8192"))
 
 
 def _response_to_text(content: Any) -> str:
@@ -104,8 +104,8 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
         groq_api_key=api_key,
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
-        timeout=45,
-        max_retries=1,
+        timeout=120,
+        max_retries=2,
         model_kwargs=model_kwargs,
     )
 
