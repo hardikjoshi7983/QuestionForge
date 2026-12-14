@@ -2,6 +2,15 @@ from datetime import datetime
 from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.pool import NullPool
+
+# Read the connection string from Vercel's environment variables
+DATABASE_URL = os.getenv("mysql+pymysql://root:123456@localhost:3306/question_paper_generator")
+
+# Use NullPool to prevent connection leaks in serverless environments
+engine = create_engine(DATABASE_URL, poolclass=NullPool)
 
 class Base(DeclarativeBase):
     pass
