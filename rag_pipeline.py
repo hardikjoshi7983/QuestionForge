@@ -1,4 +1,4 @@
-import json
+﻿import json
 import logging
 import os
 import re
@@ -297,7 +297,7 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
         embeddings = FastEmbedEmbeddings(
             model_name=os.getenv(
                 "EMBEDDING_MODEL",
-                "sentence-transformers/all-MiniLM-L6-v2",
+                "BAAI/bge-small-en-v1.5",
             ),
             cache_dir="/tmp/fastembed_cache",
         )
@@ -395,3 +395,4 @@ Return JSON only, with the required sections/questions structure.
         )
 
     return {"sections": all_sections}
+
