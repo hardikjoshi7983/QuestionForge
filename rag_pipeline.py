@@ -12,7 +12,7 @@ from langchain_core.documents import Document
 from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
-from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
@@ -294,11 +294,12 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
         raise ValueError("Could not create document chunks from the PDFs.")
 
     try:
-        embeddings = HuggingFaceEmbeddings(
+        embeddings = FastEmbedEmbeddings(
             model_name=os.getenv(
                 "EMBEDDING_MODEL",
                 "sentence-transformers/all-MiniLM-L6-v2",
-            )
+            ),
+            cache_dir="/tmp/fastembed_cache",
         )
         vector_store = FAISS.from_documents(chunks, embeddings)
         query = (
