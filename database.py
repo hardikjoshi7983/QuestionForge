@@ -1,29 +1,47 @@
 from datetime import datetime
 import os
+from urllib.parse import urlsplit, urlunsplit
+import certifi
 from sqlalchemy import DateTime, Integer, String, Text, create_engine
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.pool import NullPool
 
-# Correct usage: first argument is the env variable NAME, second is local fallback
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mysql+pymysql://root:123456@localhost:3306/question_paper_generator"
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
-    raise ValueError("DATABASE_URL environment variable is not set")
+    if os.getenv("VERCEL"):
+        raise RuntimeError("DATABASE_URL is not set in Vercel Environment Variables.")
+    DATABASE_URL = "mysql+pymysql://root:123456@localhost:3306/question_paper_generator"
 
-# Ensure mysql:// becomes mysql+pymysql:// for SQLAlchemy + PyMySQL
 if DATABASE_URL.startswith("mysql://"):
     DATABASE_URL = DATABASE_URL.replace("mysql://", "mysql+pymysql://", 1)
 
-engine = create_engine(DATABASE_URL, poolclass=NullPool)
+parts = urlsplit(DATABASE_URL)
+hostname = (parts.hostname or "").lower()
 
+# Remove CA/SSL query params from the URL; we pass SSL via connect_args instead
+if "tidbcloud.com" in hostname and parts.query:
+    DATABASE_URL = urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
+
+is_local = hostname in {"localhost", "127.0.0.1", "::1"} or DATABASE_URL.startswith("sqlite")
+
+if is_local:
+    engine = create_engine(DATABASE_URL, poolclass=NullPool)
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        poolclass=NullPool,
+        pool_recycle=300,  # TiDB Cloud Starter closes idle connections after 5 minutes
+        connect_args={
+            "ssl": {"ca": certifi.where()},
+            "ssl_verify_cert": True,
+            "ssl_verify_identity": True,
+        },
+    )
 
 class Base(DeclarativeBase):
     pass
-
 
 class Paper(Base):
     __tablename__ = "papers"
