@@ -1,0 +1,56 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f4eb">
+  <title>{% block title %}QuestionForge{% endblock %} · QuestionForge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="page-wash" aria-hidden="true"></div>
+  <div class="app-layout">
+    <header class="site-header">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="QuestionForge home">
+        <span class="brand-mark"><span>✦</span></span>
+        <span class="brand-name">Question<span>Forge</span></span>
+      </a>
+
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="{{ url_for('home') }}#how-it-works">How it works</a>
+        <a href="{{ url_for('configure') }}">Try it</a>
+        <a href="{{ url_for('home') }}#features">Features</a>
+        <a href="{{ url_for('home') }}#stories">Stories</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="login-link" href="{{ url_for('configure') }}">Log in</a>
+        <a class="topbar-button" href="{{ url_for('configure') }}">Start forging <span>→</span></a>
+      </div>
+    </header>
+
+    <main class="page-shell {% if request.url.path != '/' %}inner-page-shell{% endif %}">
+      {% if error %}
+      <div class="flash error">
+        <span class="flash-icon">!</span>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+      <span>QUESTIONFORGE <i>✦</i></span>
+      <span>Made for the people who make great assessments.</span>
+    </footer>
+  </div>
+
+  <script src="{{ url_for('static', path='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
