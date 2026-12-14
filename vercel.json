@@ -10,5 +10,6 @@
       "source": "/(.*)",
       "destination": "/api/index"
     }
-  ]
+  ],
+  "installCommand": "pip install --no-cache-dir -r api/requirements.txt"
 }
