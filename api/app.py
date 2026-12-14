@@ -31,11 +31,7 @@ DATABASE_URL = os.getenv(
 
 
 
-app = FastAPI(
-    title="AI Question Paper Generator",
-    description="RAG-powered question paper generation from multiple PDF documents.",
-    version="1.0.0",
-)
+
 
 from pathlib import Path
 
