@@ -43,3 +43,17 @@ faiss-cpu==1.10.0
 cryptography
 json-repair
 "@ | Out-File -FilePath requirements.txt -Encoding utf8
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+outputs/
+build/
+tests/
+docs/
+*.ipynb
+*.pt
+*.pth
+*.bin
+*.onnx
