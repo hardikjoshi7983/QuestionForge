@@ -95,7 +95,7 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
     """Configure a JSON producing Groq chat model with bounded retries."""
     model_kwargs = {"response_format": {"type": "json_object"}}
 
-    if model_name.startswith("openai/gpt-oss-20b"):
+    if model_name.startswith("openai/gpt-oss"):
         model_kwargs["reasoning_effort"] = "low"
         model_kwargs["reasoning_format"] = "hidden"
 
@@ -350,31 +350,28 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
     )
 
     retrieved_docs = []
-    use_fastembed = os.getenv("USE_FASTEMBED", "0").strip().lower() in {"1", "true", "yes"}
+    try:
+        cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
+        cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
+        os.makedirs(cache_dir, exist_ok=True)
 
-    if use_fastembed:
-        try:
-            cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
-            cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
-            os.makedirs(cache_dir, exist_ok=True)
-
-            embeddings = FastEmbedEmbeddings(
-                model_name=os.getenv(
-                    "EMBEDDING_MODEL",
-                    "BAAI/bge-small-en-v1.5",
-                ),
-                cache_dir=cache_dir,
-                threads=1,
-            )
-            vector_store = FAISS.from_documents(chunks, embeddings)
-            retrieved_docs = vector_store.similarity_search(
-                query, k=min(16, len(chunks))
-            )
-        except Exception as exc:
-            logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
+        embeddings = FastEmbedEmbeddings(
+            model_name=os.getenv(
+                "EMBEDDING_MODEL",
+                "BAAI/bge-small-en-v1.5",
+            ),
+            cache_dir=cache_dir,
+            threads=1,
+        )
+        vector_store = FAISS.from_documents(chunks, embeddings)
+        retrieved_docs = vector_store.similarity_search(
+            query, k=min(16, len(chunks))
+        )
+    except Exception as exc:
+        logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
+        retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
 
     if not retrieved_docs:
-        # Instant pure-Python TF-IDF retrieval (no model download, no native libs)
         retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
 
     context = "\n\n".join(
