@@ -13,7 +13,7 @@ langchain-text-splitters==0.3.6
 langchain-groq==0.2.4
 langchain-huggingface==0.1.2
 sentence-transformers==3.4.1
-torch==2.3.0+cpu
+torch==2.3.1+cpu
 faiss-cpu==1.10.0
 cryptography
 json-repair
