@@ -101,10 +101,10 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
 
     return ChatGroq(
 
-        model="openai/gpt-oss-120b",
+        model=model_name,
         
 
-        groq_api_key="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",
+        groq_api_key=api_key,
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
         timeout=120,
