@@ -9,6 +9,8 @@ from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
+DATABASE_URL = os.getenv("DATABASE_URL")
+
 if not DATABASE_URL:
     if os.getenv("VERCEL"):
         raise RuntimeError("DATABASE_URL is not set in Vercel Environment Variables.")
@@ -16,6 +18,12 @@ if not DATABASE_URL:
 
 if DATABASE_URL.startswith("mysql://"):
     DATABASE_URL = DATABASE_URL.replace("mysql://", "mysql+pymysql://", 1)
+
+engine = create_engine(
+    DATABASE_URL,
+    poolclass=NullPool,
+    pool_recycle=300,
+   )
 
 parts = urlsplit(DATABASE_URL)
 hostname = (parts.hostname or "").lower()
