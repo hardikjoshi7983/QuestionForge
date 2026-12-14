@@ -5,3 +5,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+@"
+pyproject.toml
+uv.lock
+"@ | Out-File -FilePath .gitignore -Append -Encoding utf8
+.vercel
+.env*
