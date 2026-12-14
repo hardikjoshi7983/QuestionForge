@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Your generated paper{% endblock %}
+{% block content %}
+<section class="result-intro reveal">
+  <div class="eyebrow"><span class="eyebrow-line"></span> GENERATION COMPLETE / PAPER #{{ paper.id }}</div>
+  <h1>Your paper is <span class="headline-highlight">ready.</span></h1>
+  <p>Take a look through your questions. The answer key is tucked away until you need it.</p>
+</section>
+<section class="result-summary reveal">
+  <div><small>PAPER TITLE</small><b>{{ paper.title }}</b></div>
+  <div><small>TOTAL QUESTIONS</small><b>{{ paper.total_questions }}</b></div>
+  <div><small>MAXIMUM MARKS</small><b>{{ paper.total_marks }}</b></div>
+  <div><small>SOURCE DOCUMENTS</small><b>{{ paper.source_files.split(',')|length }}</b></div>
+</section>
+<div class="result-toolbar reveal">
+  <label class="answer-toggle"><input type="checkbox" id="showAnswers"><span class="toggle-track"></span><span><b>Show answer key</b><small>Reveal model answers and explanations</small></span></label>
+  <div class="download-actions"><a class="button button-outline" href="{{ url_for('download', paper_id=paper.id, kind='questions') }}">↓ Questions TXT</a><a class="button button-dark" href="{{ url_for('download', paper_id=paper.id, kind='answers') }}">↓ Paper + answers TXT</a></div>
+</div>
+<div class="paper-sheet reveal">
+  <div class="paper-topline"><span>QUESTIONFORGE / EXAMINATION COPY</span><span>NO. {{ paper.id }}</span></div>
+  <div class="paper-heading"><span>QUESTION PAPER</span><h2>{{ paper.title }}</h2><div><span>Maximum Marks: {{ paper.total_marks }}</span><span>Questions: {{ paper.total_questions }}</span></div></div>
+  {% for section in questions.sections %}
+  <div class="question-section"><div class="section-title"><h3>Section · {{ section.marks }} Mark{% if section.marks != 1 %}s{% endif %}</h3><span>{{ section.questions|length }} QUESTIONS</span></div>
+    {% for q in section.questions %}
+    <article class="question-item"><div class="question-number">{{ loop.index }}.</div><div class="question-content"><p>{{ q.question }}</p>
+      {% if q.options %}<ol class="mcq-options" type="A">{% for option in q.options %}<li>{{ option }}</li>{% endfor %}</ol>{% endif %}
+      <div class="answer-content"><div class="answer-label">MODEL ANSWER</div><p>{{ q.answer }}</p>{% if q.explanation %}<div class="explanation"><b>Explanation</b><p>{{ q.explanation }}</p></div>{% endif %}</div>
+      {% if q.source %}<div class="source-note">Reference: {{ q.source }}</div>{% endif %}
+    </div><span class="marks-pill">{{ section.marks }}M</span></article>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <div class="paper-end">— END OF QUESTION PAPER —</div>
+</div>
+<div class="result-bottom"><a class="text-link" href="{{ url_for('configure') }}">← Create another paper</a><span>Prepared with AI and your reference documents</span></div>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById('showAnswers').addEventListener('change', function(){document.body.classList.toggle('answers-visible', this.checked);});
+</script>{% endblock %}

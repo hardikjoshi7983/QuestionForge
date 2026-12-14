@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Create a question paper{% endblock %}
+{% block content %}
+<section class="form-intro reveal">
+  <div class="eyebrow"><span class="eyebrow-line"></span> PAPER WORKSPACE / STEP 01</div>
+  <h1>Let's build your <span class="headline-highlight">question paper.</span></h1>
+  <p>Start with your source material, then shape the paper around your exam pattern.</p>
+</section>
+<form class="workspace reveal" action="{{ url_for('configure') }}" method="POST" enctype="multipart/form-data" id="paperForm">
+  <div class="workspace-main">
+    <section class="panel upload-panel">
+      <div class="panel-heading"><div><span class="panel-kicker">01 / SOURCE MATERIAL</span><h2>Bring your learning material</h2><p>Add one or more PDFs to use as the reference for your questions.</p></div><span class="panel-icon">↥</span></div>
+      <label class="dropzone" id="dropzone" for="pdfFiles">
+        <input type="file" id="pdfFiles" name="pdf_files" accept=".pdf,application/pdf" multiple required>
+        <span class="upload-icon">↑</span><strong>Drop your PDFs right here</strong><span>or <u>browse files</u> from your device</span><small>PDF files only · Up to 40 MB total</small>
+      </label>
+      <div class="file-list" id="fileList"><div class="empty-files">Your selected documents will appear here.</div></div>
+      <label class="field-label" for="paperTitle">Give this paper a name <span>OPTIONAL</span></label>
+      <input class="text-input" type="text" name="paper_title" id="paperTitle" placeholder="e.g. Data Mining – Internal Assessment">
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><div><span class="panel-kicker">02 / EXAM STRUCTURE</span><h2>Set your question pattern</h2><p>Choose how many questions you want for each marks category.</p></div><span class="panel-icon">☷</span></div>
+      <div class="marks-grid">
+        {% for mark in [1,2,3,4,5,10] %}
+        <label class="mark-card"><span class="mark-value">{{ mark }}<small>MARK{% if mark != 1 %}S{% endif %}</small></span><input type="number" min="0" max="30" name="count_{{ mark }}" value="0" class="count-input" data-mark="{{ mark }}"><span class="count-caption">Questions in this section</span></label>
+        {% endfor %}
+      </div>
+      <div class="total-strip"><span><i class="pulse-dot"></i> YOUR PAPER AT A GLANCE</span><div><b id="totalQuestions">0</b> questions <span class="summary-divider">·</span> <b id="totalMarks">0</b> total marks</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><div><span class="panel-kicker">03 / EXTRA GUIDANCE</span><h2>Anything we should focus on?</h2><p>Add instructions to help shape the questions around your needs.</p></div><span class="panel-icon">✎</span></div>
+      <label class="field-label" for="extraContext">Additional context / instructions <span>OPTIONAL</span></label>
+      <textarea class="context-input" name="extra_context" id="extraContext" rows="5" placeholder="Example: Focus more on Unit 2 and Unit 3. Include conceptual and application-based questions. Give importance to RSA, AES and digital signatures. Avoid repeated questions."></textarea>
+      <div class="context-hint"><span>✦</span><span><b>A helpful prompt:</b> Prioritize important definitions, comparisons, and real-world applications. Include a balanced mix of easy and challenging questions.</span></div>
+    </section>
+    <button class="button button-dark generate-button" type="submit" id="generateBtn">Generate my question paper <span>↗</span></button>
+    <p class="privacy-note">Your PDFs are processed for this generation and are not stored as uploaded files.</p>
+  </div>
+  <aside class="workspace-side">
+    <div class="side-card workflow-card"><span class="side-overline">YOUR WORKFLOW</span><div class="side-step active"><i>1</i><div><b>Upload material</b><small>Choose your PDF sources</small></div></div><div class="side-step"><i>2</i><div><b>Set paper pattern</b><small>Marks and instructions</small></div></div><div class="side-step"><i>3</i><div><b>Review your paper</b><small>Answers and export</small></div></div><div class="side-divider"></div><div class="side-note"><span>✦</span><p><b>Grounded in your material</b><br>Relevant passages are retrieved from your uploaded PDFs to guide question generation.</p></div></div>
+    <div class="side-card mini-info"><div class="tip-icon">✎</div><b>A small tip</b><p>Text-based PDFs with selectable text give the best results. Scanned image-only PDFs may need OCR before their content can be retrieved.</p></div>
+  </aside>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/upload.js') }}"></script>{% endblock %}

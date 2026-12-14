@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Turn curiosity into questions{% endblock %}
+{% block content %}
+<section class="landing-hero" id="features">
+  <div class="hero-glow hero-glow-lime" aria-hidden="true"></div>
+  <div class="hero-glow hero-glow-lilac" aria-hidden="true"></div>
+  <div class="hero-grid" aria-hidden="true"></div>
+
+  <div class="floating-token token-q" aria-hidden="true">Q</div>
+  <div class="floating-token token-star" aria-hidden="true">✦</div>
+  <div class="floating-token token-help" aria-hidden="true">?</div>
+
+  <article class="question-float question-left" aria-hidden="true">
+    <small>WHY?</small>
+    <b>What makes a great question?</b>
+    <i></i>
+  </article>
+
+  <article class="question-float question-right" aria-hidden="true">
+    <small>WHAT IF…</small>
+    <b>Plants could talk?</b>
+    <i></i>
+  </article>
+
+  <div class="hero-content reveal">
+    <div class="hero-pill"><span>✦</span> QUESTIONS WORTH ASKING</div>
+    <h1>Question <span>Forge</span></h1>
+    <div class="hero-underline" aria-hidden="true"></div>
+
+    <h2>Turn curiosity into questions<br>that <span>start something.</span></h2>
+    <p>
+      The thoughtful question maker for teachers, teams, creators, and anyone
+      who believes the right question can change the room.
+    </p>
+
+    <div class="hero-actions">
+      <a class="button button-dark" href="{{ url_for('configure') }}">
+        <span>✦</span> Forge your first set <b>→</b>
+      </a>
+      <a class="button button-outline" href="#how-it-works">
+        <span class="play-icon">▶</span> See how it works
+      </a>
+    </div>
+
+    <div class="social-proof">
+      <span class="avatar-stack">
+        <i>MK</i><i>AR</i><i>JL</i><i>+2k</i>
+      </span>
+      <span>
+        <b class="rating">★★★★★</b>
+        <small>Loved by curious minds everywhere</small>
+      </span>
+    </div>
+  </div>
+</section>
+
+<div class="scroll-cue">
+  <span>SCROLL TO EXPLORE</span>
+  <a href="#how-it-works" aria-label="Scroll to how it works">↓</a>
+</div>
+
+<div class="promise-ribbon" aria-label="More thoughtful questions, less time planning, better learning">
+  <div class="ribbon-track">
+    <div class="ribbon-group"><span>✦</span><b>LESS TIME PLANNING</b><span>✦</span><b>QUESTIONS GROUNDED IN YOUR MATERIAL</b><span>✦</span><b>MORE AHA MOMENTS</b><span>✦</span><b>READY-TO-USE QUESTION PAPERS</b><span>✦</span><b>BETTER CLASSROOM CONVERSATIONS</b><span>✦</span><b>YOUR IDEAS, SHAPED INTO QUESTIONS</b></div>
+    <div class="ribbon-group" aria-hidden="true"><span>✦</span><b>LESS TIME PLANNING</b><span>✦</span><b>QUESTIONS GROUNDED IN YOUR MATERIAL</b><span>✦</span><b>MORE AHA MOMENTS</b><span>✦</span><b>READY-TO-USE QUESTION PAPERS</b><span>✦</span><b>BETTER CLASSROOM CONVERSATIONS</b><span>✦</span><b>YOUR IDEAS, SHAPED INTO QUESTIONS</b></div>
+  </div>
+</div>
+<section class="how-section" id="how-it-works">
+  <div class="section-heading reveal">
+    <div class="eyebrow">HOW IT WORKS</div>
+    <h2>From a tiny spark<br>to a <span class="headline-highlight">brilliant set.</span></h2>
+    <p>No prompt engineering. No complicated setup. Just your idea and three simple steps.</p>
+  </div>
+
+  <div class="idea-steps">
+    <article class="idea-card reveal">
+      <div class="idea-top">
+        <span class="idea-icon coral">✎</span>
+        <b>01</b>
+      </div>
+      <h3>Drop in an idea</h3>
+      <p>Start with any topic, document, or passing thought. Messy ideas are welcome here.</p>
+      <em>anything goes!</em>
+    </article>
+
+    <article class="idea-card reveal">
+      <div class="idea-top">
+        <span class="idea-icon lime">☷</span>
+        <b>02</b>
+      </div>
+      <h3>Shape the challenge</h3>
+      <p>Choose your audience, difficulty, question style, and the kind of thinking you want to inspire.</p>
+      <em>you’re in control</em>
+    </article>
+
+    <article class="idea-card reveal">
+      <div class="idea-top">
+        <span class="idea-icon violet">↓</span>
+        <b>03</b>
+      </div>
+      <h3>Make it yours</h3>
+      <p>Edit, reorder, share, or export. Every set is ready to use and easy to make your own.</p>
+      <em>ready, set, share</em>
+    </article>
+  </div>
+
+  <div class="section-cta reveal" id="stories">
+    <p>Your notes are the spark. Let’s make something useful.</p>
+    <a class="button button-dark" href="{{ url_for('configure') }}">Start forging <span>→</span></a>
+  </div>
+</section>
+{% endblock %}
