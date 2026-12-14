@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 
 from database import Base, Paper
+from database import Base, Paper, SessionLocal, engine
 from rag_pipeline import generate_question_paper
 
 logging.basicConfig(level=logging.INFO)
@@ -28,8 +29,7 @@ DATABASE_URL = os.getenv(
     "mysql+pymysql://root:123456@localhost:3306/question_paper_generator",
 )
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
 
 app = FastAPI(
     title="AI Question Paper Generator",
@@ -37,8 +37,30 @@ app = FastAPI(
     version="1.0.0",
 )
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+app = FastAPI(
+    title="AI Question Paper Generator",
+    description="RAG-powered question paper generation from multiple PDF documents.",
+    version="1.0.0",
+)
+
+@app.middleware("http")
+async def normalize_vercel_path(request: Request, call_next):
+    path = request.scope.get("path", "")
+    for prefix in ("/api/app", "/api/index"):
+        if path == prefix:
+            request.scope["path"] = "/"
+            break
+        if path.startswith(prefix + "/"):
+            request.scope["path"] = path[len(prefix):]
+            break
+    return await call_next(request)
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
 @app.on_event("startup")
@@ -238,6 +260,6 @@ def download_paper(paper_id: int, kind: str):
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-{
-  "buildCommand": "pip install -r requirements.txt"
-}
+from sqlalchemy.orm import sessionmaker
+
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
