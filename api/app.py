@@ -1,8 +1,8 @@
 import io
 import json
 import logging
-import os
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import quote
 
 from dotenv import load_dotenv
@@ -11,11 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pymupdf import open as open_pdf
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from database import Base, Paper
 from database import Base, Paper, SessionLocal, engine
 from rag_pipeline import generate_question_paper
 
@@ -23,17 +20,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 load_dotenv()
-
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mysql+pymysql://root:123456@localhost:3306/question_paper_generator",
-)
-
-
-
-
-
-from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -43,17 +29,19 @@ app = FastAPI(
     version="1.0.0",
 )
 
+
 @app.middleware("http")
 async def normalize_vercel_path(request: Request, call_next):
     path = request.scope.get("path", "")
     for prefix in ("/api/app", "/api/index"):
-        if path == prefix:
+        if path == prefix or path == prefix + "/":
             request.scope["path"] = "/"
             break
         if path.startswith(prefix + "/"):
             request.scope["path"] = path[len(prefix):]
             break
     return await call_next(request)
+
 
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -81,14 +69,19 @@ def configure_error(message: str) -> RedirectResponse:
 
 @app.get("/", response_class=HTMLResponse, name="home")
 def home(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"request": request},
+    )
 
 
 @app.get("/configure", response_class=HTMLResponse, name="configure")
 def configure_page(request: Request, error: str | None = None):
     return templates.TemplateResponse(
-        "configure.html",
-        {"request": request, "error": error},
+        request=request,
+        name="configure.html",
+        context={"request": request, "error": error},
     )
 
 
@@ -106,8 +99,12 @@ async def generate_paper(
     count_10: int = Form(0),
 ):
     counts = {
-        "1": count_1, "2": count_2, "3": count_3,
-        "4": count_4, "5": count_5, "10": count_10,
+        "1": count_1,
+        "2": count_2,
+        "3": count_3,
+        "4": count_4,
+        "5": count_5,
+        "10": count_10,
     }
 
     if any(value < 0 or value > 30 for value in counts.values()):
@@ -147,8 +144,6 @@ async def generate_paper(
         return configure_error("Upload at least one readable, text-based PDF.")
 
     try:
-        # Embedding and Groq calls are synchronous. Run them off the async event loop
-        # so other page requests can still be served while a paper is generated.
         result = await run_in_threadpool(
             generate_question_paper,
             pdf_texts,
@@ -205,8 +200,9 @@ def result_page(request: Request, paper_id: int):
         questions = json.loads(paper.question_data)
 
     return templates.TemplateResponse(
-        "result.html",
-        {"request": request, "paper": paper_data, "questions": questions},
+        request=request,
+        name="result.html",
+        context={"request": request, "paper": paper_data, "questions": questions},
     )
 
 
@@ -226,10 +222,12 @@ def download_paper(paper_id: int, kind: str):
         questions = json.loads(paper.question_data)
 
     lines = [
-        paper_title.upper(), "=" * 64,
+        paper_title.upper(),
+        "=" * 64,
         f"Total questions: {total_questions}",
         f"Maximum marks: {total_marks}",
-        f"Source files: {source_files}", "",
+        f"Source files: {source_files}",
+        "",
     ]
 
     for section in questions.get("sections", []):
@@ -256,6 +254,3 @@ def download_paper(paper_id: int, kind: str):
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-from sqlalchemy.orm import sessionmaker
-
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)

@@ -1,13 +1,12 @@
 from datetime import datetime
 import os
 from urllib.parse import urlsplit, urlunsplit
+
 import certifi
 from sqlalchemy import DateTime, Integer, String, Text, create_engine
 from sqlalchemy.dialects.mysql import LONGTEXT
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import NullPool
-
-DATABASE_URL = os.getenv("DATABASE_URL")
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -16,20 +15,18 @@ if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL is not set in Vercel Environment Variables.")
     DATABASE_URL = "mysql+pymysql://root:123456@localhost:3306/question_paper_generator"
 
+# Ensure SQLAlchemy uses the PyMySQL driver
 if DATABASE_URL.startswith("mysql://"):
     DATABASE_URL = DATABASE_URL.replace("mysql://", "mysql+pymysql://", 1)
-
-engine = create_engine(
-    DATABASE_URL,
-    poolclass=NullPool,
-    pool_recycle=300,
-   )
 
 parts = urlsplit(DATABASE_URL)
 hostname = (parts.hostname or "").lower()
 
+# Strip TiDB Cloud CA query params; SSL is passed via connect_args below
 if "tidbcloud.com" in hostname and parts.query:
-    DATABASE_URL = urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
+    DATABASE_URL = urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, "", parts.fragment)
+    )
 
 is_local = hostname in {"localhost", "127.0.0.1", "::1"} or DATABASE_URL.startswith("sqlite")
 
@@ -47,8 +44,12 @@ else:
         },
     )
 
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
 class Base(DeclarativeBase):
     pass
+
 
 class Paper(Base):
     __tablename__ = "papers"
