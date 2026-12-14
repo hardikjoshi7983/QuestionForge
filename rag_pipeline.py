@@ -95,7 +95,7 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
     """Configure a JSON producing Groq chat model with bounded retries."""
     model_kwargs = {"response_format": {"type": "json_object"}}
 
-    if model_name.startswith("llama-3.3-70b-versatile"):
+    if model_name.startswith("openai/gpt-oss-20b"):
         model_kwargs["reasoning_effort"] = "low"
         model_kwargs["reasoning_format"] = "hidden"
 
