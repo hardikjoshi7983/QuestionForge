@@ -100,7 +100,10 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
         model_kwargs["reasoning_format"] = "hidden"
 
     return ChatGroq(
+
         model="openai/gpt-oss-120b",
+        model="openai/gpt-oss",
+
         groq_api_key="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",
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
