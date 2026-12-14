@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from typing import Any
 
+import groq
 from dotenv import load_dotenv
 from json_repair import repair_json
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
@@ -21,8 +22,17 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 MARKS_LIST = (1, 2, 3, 4, 5, 10)
-MAX_BATCH_ATTEMPTS = 3
-OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "8192"))
+MAX_BATCH_ATTEMPTS = 2
+OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "2048"))
+MAX_CONTEXT_CHARS = int(os.getenv("GROQ_MAX_CONTEXT_CHARS", "9000"))
+
+
+def _is_rate_limit_error(exc: BaseException) -> bool:
+    """Return True when Groq rejected the request due to quota/rate limits (HTTP 429)."""
+    if isinstance(exc, groq.RateLimitError):
+        return True
+    text = str(exc).lower()
+    return "429" in text or "rate_limit" in text or "rate limit" in text
 
 
 def _response_to_text(content: Any) -> str:
@@ -105,7 +115,7 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
         temperature=0.2,
         max_tokens=OUTPUT_TOKEN_LIMIT,
         timeout=120,
-        max_retries=2,
+        max_retries=1,
         model_kwargs=model_kwargs,
     )
 
@@ -211,13 +221,22 @@ def _generate_batch(
                 "Question batch failed (mark=%s, attempt=%s/%s): %s",
                 mark, attempt, MAX_BATCH_ATTEMPTS, exc,
             )
+
+            # Do NOT retry or split when the daily/rate quota is exhausted.
+            if _is_rate_limit_error(exc):
+                raise RuntimeError(
+                    "Groq API rate limit reached (daily token quota exhausted). "
+                    "Wait for the quota to reset, switch GROQ_MODEL in Vercel "
+                    "(e.g. llama-3.1-8b-instant), or request fewer questions."
+                ) from exc
+
             if attempt < MAX_BATCH_ATTEMPTS:
                 time.sleep(min(attempt, 2))
 
     raise RuntimeError(
-        f"Groq could not complete a batch of {batch_count} {mark}-mark questions after "
-        f"{MAX_BATCH_ATTEMPTS} attempts. Try again, reduce the number of questions, "
-        "or check your Groq model and API limits."
+        f"Groq could not complete {batch_count} question(s) for the {mark}-mark "
+        f"category after {MAX_BATCH_ATTEMPTS} attempts. Try again, reduce the number "
+        "of questions, or check your Groq model and API limits."
     ) from last_error
 
 
@@ -238,8 +257,9 @@ def _generate_resilient_batch(
             context=context, extra_context=extra_context,
             prior_questions=prior_questions,
         )
-    except RuntimeError:
-        if batch_count <= 1:
+    except RuntimeError as exc:
+        # Never split batches on rate-limit errors; splitting only wastes more requests.
+        if _is_rate_limit_error(exc) or "rate limit" in str(exc).lower() or batch_count <= 1:
             raise
 
         first_count = batch_count // 2
@@ -350,28 +370,35 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
     )
 
     retrieved_docs = []
-    try:
-        cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
-        cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
-        os.makedirs(cache_dir, exist_ok=True)
+    # FastEmbed is skipped by default on Vercel (fastembed 0.10 incompatibility +
+    # model download latency on cold starts). Set USE_FASTEMBED=1 to enable.
+    use_fastembed = os.getenv("USE_FASTEMBED", "0").strip().lower() in {"1", "true", "yes"}
 
-        embeddings = FastEmbedEmbeddings(
-            model_name=os.getenv(
-                "EMBEDDING_MODEL",
-                "BAAI/bge-small-en-v1.5",
-            ),
-            cache_dir=cache_dir,
-            threads=1,
-        )
-        vector_store = FAISS.from_documents(chunks, embeddings)
-        retrieved_docs = vector_store.similarity_search(
-            query, k=min(16, len(chunks))
-        )
-    except Exception as exc:
-        logger.exception("FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc)
-        retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
+    if use_fastembed:
+        try:
+            cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or "/tmp/fastembed_cache"
+            cache_dir = cache_dir.strip() or "/tmp/fastembed_cache"
+            os.makedirs(cache_dir, exist_ok=True)
+
+            embeddings = FastEmbedEmbeddings(
+                model_name=os.getenv(
+                    "EMBEDDING_MODEL",
+                    "BAAI/bge-small-en-v1.5",
+                ),
+                cache_dir=cache_dir,
+                threads=1,
+            )
+            vector_store = FAISS.from_documents(chunks, embeddings)
+            retrieved_docs = vector_store.similarity_search(
+                query, k=min(16, len(chunks))
+            )
+        except Exception as exc:
+            logger.exception(
+                "FastEmbed/FAISS failed, falling back to TF-IDF retrieval: %s", exc
+            )
 
     if not retrieved_docs:
+        # Instant pure-Python TF-IDF retrieval (no model download, no native libs)
         retrieved_docs = _tfidf_retrieve(chunks, query, k=min(16, len(chunks)))
 
     context = "\n\n".join(
@@ -381,13 +408,13 @@ def generate_question_paper(pdf_texts, counts, extra_context=""):
 
     if not context:
         raise ValueError("No relevant reference material was retrieved from the PDFs.")
-    context = context[:22000]
+    context = context[:MAX_CONTEXT_CHARS]
 
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise ValueError("GROQ_API_KEY is missing. Add your Groq API key to the .env file.")
 
-    model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+    model_name = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
     llm = _make_llm(api_key, model_name)
 
     system_prompt = """
