@@ -22,7 +22,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 MARKS_LIST = (1, 2, 3, 4, 5, 10)
-MAX_BATCH_ATTEMPTS = 100000
+MAX_BATCH_ATTEMPTS = 30000
 OUTPUT_TOKEN_LIMIT = int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "15000"))
 MAX_CONTEXT_CHARS = int(os.getenv("GROQ_MAX_CONTEXT_CHARS", "9000"))
 
