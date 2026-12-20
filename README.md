@@ -2,64 +2,109 @@
 
 QuestionForge is a **Generative AI (GenAI) + Retrieval-Augmented Generation (RAG)** application that transforms selectable-text PDF study materials into structured question papers with model answers and explanations.
 
-The application uses RAG to retrieve relevant passages from uploaded PDFs and provides them as contextual grounding to a Groq-hosted Large Language Model (LLM). This helps generate questions based on the user's study material rather than relying entirely on the model's general knowledge.
+The application uses a RAG pipeline to extract, split, and retrieve relevant information from uploaded PDF documents. The retrieved content is provided to a Groq-hosted Large Language Model (LLM) as contextual grounding, helping generate questions based on the user's study materials.
 
-> **Note:** This is a learning project and local development starter. Generated questions and answers should be reviewed before being used in an actual examination.
+QuestionForge uses **TF-IDF retrieval by default** for lightweight document retrieval and supports an optional FastEmbed + FAISS retrieval approach.
 
 ## Features
 
 - **Multiple PDF Uploads:** Upload one or more PDF files with a combined maximum size of 40 MB.
-- **Custom Question Configuration:** Select the number of questions for 1, 2, 3, 4, 5, and 10 mark categories.
+- **Custom Question Configuration:** Select the number of questions for 1, 2, 3, 4, 5, and 10-mark categories.
 - **Custom Paper Details:** Provide an optional question paper title and additional generation instructions.
 - **PDF Text Extraction:** Extract selectable text from uploaded PDF documents using PyMuPDF.
-- **Semantic Retrieval:** Generate text embeddings using FastEmbed and retrieve relevant content through FAISS.
-- **AI Question Generation:** Generate questions, answer choices where appropriate, model answers, explanations, and source labels using Groq-hosted LLMs.
-- **Reliable Generation:** Use batch-based generation, response validation, retries, and smaller batches to handle incomplete LLM responses.
+- **Text Chunking:** Divide extracted PDF content into smaller overlapping chunks using RecursiveCharacterTextSplitter.
+- **Lightweight Retrieval:** Retrieve relevant document chunks using a custom TF-IDF retrieval implementation.
+- **Optional Vector Retrieval:** Support FastEmbed embeddings and FAISS similarity search.
+- **AI Question Generation:** Generate questions, answer choices, model answers, explanations, and source labels using Groq-hosted LLMs.
+- **Single-Request Generation:** Generate all requested marks categories in one Groq API request instead of sequential batch requests.
+- **JSON Response Handling:** Parse, repair, normalize, and validate LLM-generated JSON responses.
+- **Question Validation:** Verify generated question counts and organize questions according to their marks.
 - **Interactive Results:** View generated questions and reveal their model answers.
 - **Download Options:** Export question papers and answer keys as TXT files.
 - **Database Persistence:** Store generated question papers and associated metadata in MySQL.
 
 ## How the RAG Pipeline Works
 
-QuestionForge follows a Retrieval-Augmented Generation workflow to generate questions grounded in uploaded study materials.
+QuestionForge follows a Retrieval-Augmented Generation workflow to generate examination questions grounded in uploaded study materials.
 
 ```mermaid
 flowchart TD
     A[Upload PDF Documents] --> B[Extract Text Using PyMuPDF]
     B --> C[Split Text into Overlapping Chunks]
-    C --> D[Generate Embeddings Using FastEmbed]
-    D --> E[Build FAISS Vector Index]
-    E --> F[Retrieve Relevant Text Chunks]
-    F --> G[Construct LLM Prompts]
-    G --> H[Generate Questions Using Groq]
-    H --> I[Validate Response Structure and Count]
-    I --> J[Save Generated Paper in MySQL]
-    J --> K[Display Results and Export TXT]
+    C --> D{Retrieval Method}
+    D -->|Default| E[TF-IDF Retrieval]
+    D -->|Optional| F[FastEmbed Embeddings]
+    F --> G[FAISS Vector Index]
+    G --> H[Retrieve Relevant Chunks]
+    E --> H
+    H --> I[Build Reference Context]
+    I --> J[Construct LLM Prompt]
+    J --> K[Groq LLM - Single API Request]
+    K --> L[Parse and Repair JSON]
+    L --> M[Normalize Response Structure]
+    M --> N[Validate Questions and Counts]
+    N --> O[Save Generated Paper in MySQL]
+    O --> P[Display Results and Export TXT]
 ```
 
 ### RAG Workflow Explanation
 
 1. **Document Upload:** Users upload one or more selectable-text PDF files.
 2. **Text Extraction:** PyMuPDF extracts textual content from the uploaded documents.
-3. **Text Chunking:** Extracted text is divided into smaller overlapping chunks to preserve contextual continuity.
-4. **Embedding Generation:** FastEmbed converts text chunks into numerical vector representations.
-5. **Vector Indexing:** FAISS creates a vector index to support similarity-based retrieval.
-6. **Context Retrieval:** Relevant chunks are retrieved based on the question generation requirements.
-7. **Prompt Construction:** Retrieved passages and user-defined instructions are incorporated into prompts.
-8. **LLM Generation:** Groq-hosted language models generate questions, model answers, and explanations.
-9. **Response Validation:** The application checks the generated question count and response structure. Incomplete batches are retried or divided into smaller batches.
-10. **Database Storage:** Successfully generated question papers and metadata are stored in MySQL.
+3. **Text Chunking:** RecursiveCharacterTextSplitter divides the extracted text into smaller chunks with overlapping content to preserve contextual continuity.
+4. **Document Retrieval:** The application uses TF-IDF retrieval by default to identify relevant chunks based on the generation query.
+5. **Optional Embedding Generation:** When enabled, FastEmbed converts document chunks into numerical vector representations.
+6. **Vector Indexing:** FAISS creates a vector index and performs similarity-based retrieval when the optional embedding approach is enabled.
+7. **Context Construction:** Retrieved passages are combined with their source filenames and prepared as reference material.
+8. **Prompt Construction:** Retrieved content, requested question counts, and additional user instructions are incorporated into the LLM prompt.
+9. **LLM Generation:** A Groq-hosted language model generates the requested question paper in one API request.
+10. **JSON Processing:** The application extracts, parses, repairs, and normalizes the LLM response into the expected JSON structure.
+11. **Response Validation:** The application checks marks categories, question structure, and the exact requested question counts.
+12. **Database Storage:** Successfully generated question papers and associated metadata are stored in MySQL.
 
-### Batch Generation Strategy
+### Retrieval Strategy
 
-To reduce response truncation and improve generation reliability, QuestionForge generates questions in smaller batches.
+QuestionForge supports two retrieval approaches.
 
-- Short-answer categories are grouped into batches of up to 6 questions.
-- Long-answer categories (5 and 10 marks) are grouped into batches of up to 3 questions.
-- Failed or incomplete batches are retried.
-- Larger failed batches can be divided into smaller requests.
+**1. TF-IDF Retrieval (Default)**
 
-For every generation request, the application extracts and embeds the uploaded PDF content, builds a temporary FAISS index, retrieves relevant passages, and sends multiple generation requests to Groq as required.
+The default retrieval approach uses a lightweight custom TF-IDF implementation.
+
+- Tokenizes the extracted document chunks.
+- Calculates term frequency and inverse document frequency.
+- Computes similarity scores between the retrieval query and document chunks.
+- Ranks chunks according to their relevance.
+- Selects the most relevant chunks as LLM context.
+
+This approach avoids downloading an embedding model and reduces cold-start overhead in serverless environments.
+
+**2. FastEmbed + FAISS (Optional)**
+
+The application also supports embedding-based retrieval.
+
+- FastEmbed generates numerical embeddings for document chunks.
+- FAISS creates a vector index.
+- Similarity search retrieves relevant chunks.
+- Retrieved passages are supplied to the Groq LLM.
+
+This retrieval method can be enabled through the `USE_FASTEMBED` environment variable.
+
+### Optimized Question Generation
+
+The previous implementation used sequential batch generation, where different marks categories were generated through multiple Groq API requests.
+
+The updated pipeline uses a single structured generation request.
+
+- Collects all requested question counts.
+- Retrieves relevant PDF context.
+- Constructs one combined prompt.
+- Sends one generation request to Groq.
+- Parses and normalizes the returned JSON.
+- Validates every marks category and its question count.
+
+This reduces the number of sequential API calls and removes the previous batch retry and splitting mechanism.
+
+**Note:** Single-request generation can still encounter output-token limits or deployment timeouts when generating large question papers. The application reports incomplete or invalid responses instead of silently accepting them.
 
 ## Technology Stack
 
@@ -72,21 +117,25 @@ For every generation request, the application extracts and embeds the uploaded P
 | Template Engine | Jinja2 |
 | LLM Provider | Groq API |
 | LLM Integration | LangChain Groq |
-| RAG Framework | LangChain |
-| Embedding Generation | FastEmbed |
-| Vector Search | FAISS |
+| RAG Framework | LangChain components |
+| Default Retrieval | Custom TF-IDF |
+| Optional Embeddings | FastEmbed |
+| Optional Vector Search | FAISS |
 | PDF Processing | PyMuPDF |
+| Text Chunking | RecursiveCharacterTextSplitter |
+| JSON Processing | JSON, json_repair |
 | Database | MySQL |
 | ORM | SQLAlchemy |
 | Database Driver | PyMySQL |
+| Deployment | Vercel |
 
 ## Project Structure
 
 ```text
-ai_question_paper_generator/
+QuestionForge/
 │
 ├── app.py
-├── rag_pipeline.py
+├── question_generator.py
 ├── database.py
 ├── schema.sql
 ├── requirements.txt
@@ -110,12 +159,12 @@ ai_question_paper_generator/
 
 ### Main Files
 
-- `app.py` — Handles FastAPI routes, PDF uploads, database persistence, and downloads.
-- `rag_pipeline.py` — Implements text extraction, chunking, embeddings, retrieval, LLM generation, and response validation.
-- `database.py` — Defines the SQLAlchemy database model and database connection.
-- `schema.sql` — Creates the MySQL database.
+- `app.py` — Handles FastAPI routes, PDF uploads, database persistence, and download functionality.
+- `question_generator.py` — Implements document chunking, TF-IDF retrieval, optional FastEmbed + FAISS retrieval, Groq integration, JSON processing, and question validation.
+- `database.py` — Defines SQLAlchemy database models and database connections.
+- `schema.sql` — Contains SQL statements for creating the MySQL database.
 - `requirements.txt` — Contains project dependencies.
-- `templates/` — Contains the Jinja2 HTML templates.
+- `templates/` — Contains Jinja2 HTML templates.
 - `static/` — Contains frontend stylesheets and JavaScript files.
 
 ## Requirements
@@ -125,7 +174,8 @@ Before running the project, ensure you have:
 - Python 3.10 or newer.
 - MySQL Server.
 - A valid Groq API key.
-- Internet connectivity for Groq API requests and initial embedding model downloads.
+- Internet connectivity for Groq API requests.
+- Internet connectivity for initial FastEmbed model downloads if optional embedding retrieval is enabled.
 
 ## Installation and Setup
 
@@ -133,7 +183,7 @@ Before running the project, ensure you have:
 
 ```bash
 git clone YOUR_GITHUB_REPOSITORY_URL
-cd ai_question_paper_generator
+cd QuestionForge
 ```
 
 Replace the repository URL with your actual GitHub repository URL.
@@ -158,8 +208,6 @@ source .venv/bin/activate
 
 ### 3. Install Dependencies
 
-Upgrade pip and install the required packages:
-
 ```bash
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
@@ -171,7 +219,7 @@ python -m pip install -r requirements.txt
 2. Open MySQL Workbench or the MySQL command-line client.
 3. Execute the SQL statements in `schema.sql`.
 4. The script creates the `question_paper_generator` database.
-5. The application creates the `papers` table at startup through SQLAlchemy.
+5. The application creates the required tables through SQLAlchemy at startup, if configured to do so.
 
 ### 5. Configure Environment Variables
 
@@ -180,16 +228,29 @@ Create a `.env` file in the root directory.
 ```env
 GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=openai/gpt-oss-120b
-GROQ_MAX_OUTPUT_TOKENS=8192
+
+GROQ_MAX_OUTPUT_TOKENS=15000
+GROQ_MAX_CONTEXT_CHARS=6000
+
+USE_FASTEMBED=0
 
 DATABASE_URL=mysql+pymysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/question_paper_generator
 ```
 
 Replace the placeholder values with your actual credentials.
 
-**Security:** Never upload your `.env` file or expose your API keys and database credentials on GitHub. Ensure `.env` is included in `.gitignore`.
+**Environment Variable Explanation:**
 
-The embedding model configuration should match the FastEmbed model configured in `rag_pipeline.py`, if your implementation exposes it through an environment variable.
+| Variable | Description |
+|---|---|
+| `GROQ_API_KEY` | API key for Groq authentication |
+| `GROQ_MODEL` | Groq-hosted LLM model identifier |
+| `GROQ_MAX_OUTPUT_TOKENS` | Maximum output token allowance |
+| `GROQ_MAX_CONTEXT_CHARS` | Maximum reference context length |
+| `USE_FASTEMBED` | Enables optional FastEmbed + FAISS retrieval when set to `1` |
+| `DATABASE_URL` | MySQL database connection string |
+
+**Security:** Never upload your `.env` file or expose API keys and database credentials on GitHub. Ensure `.env` is included in `.gitignore`.
 
 ### 6. Run the Application
 
@@ -225,11 +286,12 @@ http://127.0.0.1:8000/docs
 4. Configure the number of questions for each marks category.
 5. Enter an optional paper title and additional instructions.
 6. Click the generate button to start the RAG pipeline.
-7. Wait for the application to retrieve relevant passages and generate the question paper.
-8. View the generated questions and reveal model answers when required.
-9. Download the question paper or the complete question paper with answers in TXT format.
+7. The application extracts PDF text, divides it into chunks, and retrieves relevant passages.
+8. Groq generates the complete question paper using the retrieved reference context.
+9. View the generated questions and reveal model answers when required.
+10. Download the question paper or the complete question paper with answers in TXT format.
 
-**Question Configuration:**
+### Question Configuration
 
 | Marks Category | Maximum Questions |
 |---|---:|
@@ -242,16 +304,51 @@ http://127.0.0.1:8000/docs
 
 At least one question must be requested.
 
-## Configuration
+## JSON Response Processing
 
-| Variable | Description |
-|---|---|
-| `GROQ_API_KEY` | API key for Groq authentication |
-| `GROQ_MODEL` | Groq-hosted LLM model identifier |
-| `GROQ_MAX_OUTPUT_TOKENS` | Maximum output token allowance |
-| `DATABASE_URL` | MySQL database connection string |
+The application expects the LLM to return a structured JSON object containing marks categories and their respective questions.
 
-The FastEmbed model is configured in the embedding component of the RAG pipeline. Use the same model configuration when modifying the project.
+Example:
+
+```json
+{
+  "sections": [
+    {
+      "marks": 1,
+      "questions": [
+        {
+          "question": "What is Python?",
+          "options": [],
+          "answer": "Python is a programming language.",
+          "explanation": "Python is a high-level programming language.",
+          "source": "python_notes.pdf"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The response-processing pipeline performs the following operations:
+
+1. Extracts JSON from the LLM response.
+2. Removes markdown code fences when present.
+3. Parses the JSON response.
+4. Attempts JSON repair using `json_repair` when standard parsing fails.
+5. Normalizes supported response structures.
+6. Validates the sections and questions.
+7. Checks the requested question counts for each marks category.
+8. Returns the validated question paper to the application.
+
+## Deployment Considerations
+
+QuestionForge can be deployed using Vercel with the required environment variables configured in the project settings.
+
+The optimized generation pipeline reduces sequential Groq API requests by generating all requested marks categories in one request.
+
+However, large question papers can still exceed model output limits or serverless execution limits.
+
+For production deployment, background job processing, generation-status tracking, and asynchronous result retrieval are recommended.
 
 ## Troubleshooting
 
@@ -261,12 +358,24 @@ The FastEmbed model is configured in the embedding component of the RAG pipeline
 - Verify that `GROQ_API_KEY` is spelled correctly.
 - Ensure that the API key is valid.
 
-### Groq Returns Incomplete Responses
+### Groq Model Not Found
 
-- Check your internet connection.
-- Verify model availability and API limits.
-- Reduce the number of requested questions.
-- Check the terminal logs for generation errors.
+- Verify that the configured model identifier is correct.
+- Check whether the model is currently available to your Groq account.
+- Update `GROQ_MODEL` if the configured model is unavailable.
+
+### Invalid JSON Response
+
+- Check the Vercel runtime logs or local terminal logs.
+- Inspect the raw Groq response.
+- Verify that the response contains a valid `sections` array.
+- Reduce the requested number of questions if the response is being truncated.
+
+### Groq API Rate Limit
+
+- Check your Groq API usage and quota.
+- Verify the model's rate limits.
+- Wait for the applicable quota reset if necessary.
 
 ### MySQL Connection Error
 
@@ -276,7 +385,11 @@ The FastEmbed model is configured in the embedding component of the RAG pipeline
 
 ### First Request Takes Longer
 
-FastEmbed may need to download the configured embedding model during the first run. The application also processes uploaded PDFs, creates embeddings, builds a temporary FAISS index, and makes multiple Groq API requests.
+With the default configuration, TF-IDF retrieval does not require downloading an embedding model.
+
+When FastEmbed is enabled, the first request may take longer because the embedding model needs to be downloaded and initialized.
+
+PDF processing and Groq generation time also depend on document size and requested question counts.
 
 ### PDF Uploads but No Text Is Extracted
 
@@ -284,36 +397,41 @@ The current implementation supports selectable-text PDFs. Scanned documents cont
 
 ## Key Concepts Demonstrated
 
-- **Generative AI:** Uses LLMs to generate new questions, answers, and explanations.
+- **Generative AI:** Uses Large Language Models to generate questions, answers, and explanations.
 - **Retrieval-Augmented Generation:** Supplies retrieved document passages to an LLM as contextual grounding.
-- **Embeddings:** Converts text into numerical vectors for semantic representation.
-- **FastEmbed:** Generates text embeddings using a pretrained embedding model.
-- **FAISS:** Performs vector similarity search to retrieve relevant document chunks.
-- **LangChain:** Integrates embedding, retrieval, and LLM components into the application.
+- **Text Chunking:** Divides large documents into smaller overlapping sections for retrieval.
+- **TF-IDF:** Uses term frequency and inverse document frequency to rank relevant text chunks.
+- **Embeddings:** Converts text into numerical vector representations.
+- **FastEmbed:** Provides optional embedding generation using a pretrained model.
+- **FAISS:** Performs vector similarity search when optional embedding retrieval is enabled.
+- **LangChain:** Integrates document processing, retrieval, prompts, and LLM components.
 - **Prompt Engineering:** Structures instructions and retrieved context to guide question generation.
+- **JSON Validation:** Ensures the generated response follows the expected structure and question counts.
 
 ## Data and Security
 
 - Uploaded PDF files are processed during generation and are not permanently stored as PDF files by the application.
 - Generated papers, filenames, titles, and optional instructions are stored in MySQL.
 - Environment variables and API credentials should remain private.
-- The current application is intended for local development and learning.
-
-Before public deployment, consider adding authentication, rate limiting, CSRF protection, server-side upload-size enforcement, background job processing, and appropriate privacy controls.
+- The current application is intended as an educational project and learning implementation.
+- Production deployments should include authentication, rate limiting, secure upload handling, and appropriate privacy controls.
 
 ## Future Improvements
 
+- Background processing for large question papers.
+- Generation progress tracking.
 - Support for scanned PDFs using OCR.
 - Export generated question papers to PDF and DOCX.
 - Question difficulty-level selection.
 - Subject-wise and topic-wise question generation.
 - User authentication and paper history.
 - Improved source attribution and answer verification.
+- More advanced retrieval and reranking strategies.
 
 ## Disclaimer
 
-QuestionForge is an educational learning project. AI-generated questions, answers, and explanations may contain inaccuracies. Always verify the generated content against the original study material before using it in an examination.
+QuestionForge is an educational learning project. AI-generated questions, answers, and explanations may contain inaccuracies. Always verify generated content against the original study material before using it in an actual examination.
 
 ---
 
-**Built as a hands-on learning project to explore Generative AI, Retrieval-Augmented Generation, semantic search, and full-stack AI application development.**
+**Built as a hands-on learning project to explore Generative AI, Retrieval-Augmented Generation, document retrieval, LLM integration, and full-stack AI application development.**
