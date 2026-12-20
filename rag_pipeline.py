@@ -176,7 +176,7 @@ def _make_llm(api_key: str, model_name: str) -> ChatGroq:
         }
     }
 
-    if model_name.startswith("openai/gpt-oss"):
+    if model_name.startswith("openai/gpt-oss-120b"):
 
         model_kwargs["reasoning_effort"] = "low"
         model_kwargs["reasoning_format"] = "hidden"
@@ -510,7 +510,7 @@ def generate_question_paper(
 
     model_name = os.getenv(
         "GROQ_MODEL",
-        "llama-3.1-8b-instant"
+        "openai/gpt-oss-120b"
     ).strip()
 
     llm = _make_llm(
